@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>أحتراف - برنامج تصميم وتعديل الصور</title>
+<style>
+body { font-family: Arial, sans-serif; background:#f5f7fa; margin:0; padding:0; display:flex; flex-direction:column; align-items:center; }
+header { background:#1a73e8; color:white; width:100%; text-align:center; padding:1.5rem 0; font-size:2rem; font-weight:bold; }
+.container { margin-top:20px; background:white; padding:20px; border-radius:15px; box-shadow:0 0 20px rgba(0,0,0,0.1); max-width:900px; width:95%; text-align:center; }
+#edited-img { max-width:100%; margin:15px 0; border-radius:10px; box-shadow:0 0 10px rgba(0,0,0,0.1); transition: all 0.2s ease; }
+input[type="file"], input[type="range"], button { margin:10px 0; }
+button { background:#1a73e8; color:white; padding:10px 20px; border:none; border-radius:8px; font-size:1rem; cursor:pointer; margin:5px; }
+button:hover { background:#155ab6; }
+.loader { display:none; margin-top:15px; }
+label { display:block; margin-top:10px; }
+.sidebar { display:flex; justify-content:center; flex-wrap:wrap; margin-top:15px; }
+.sidebar div { margin:0 10px; }
+</style>
+</head>
+<body>
+
+<header>أحتراف - برنامج تصميم وتعديل الصور</header>
+
+<div class="container">
+    <input type="file" id="upload" accept="image/*">
+    <img id="edited-img" src="#" alt="الصورة المعدلة" style="display:none;">
+
+    <div id="controls" style="display:none;">
+        <div class="sidebar">
+            <div><label>سطوع</label><input type="range" id="brightness" min="0" max="200" value="100"></div>
+            <div><label>تباين</label><input type="range" id="contrast" min="0" max="200" value="100"></div>
+            <div><label>تشبع</label><input type="range" id="saturation" min="0" max="200" value="100"></div>
+            <div><label>تدرج رمادي</label><input type="checkbox" id="grayscale"></div>
+            <div><label>تدوير</label><input type="range" id="rotate" min="0" max="360" value="0"></div>
+        </div>
+
+        <div>
+            <button id="remove-bg-btn">إزالة الخلفية (AI)</button>
+            <button id="enhance-btn">تحسين الصورة (AI)</button>
+        </div>
+
+        <div class="loader" id="loader">جارٍ المعالجة...</div>
+
+        <a id="download-btn" href="#" download="edited-image.png" style="display:none;">
+            <button>تحميل الصورة المعدلة</button>
+        </a>
+    </div>
+</div>
+
+<script>
+// عناصر الصفحة
+const upload = document.getElementById('upload');
+const editedImg = document.getElementById('edited-img');
+const controls = document.getElementById('controls');
+const brightness = document.getElementById('brightness');
+const contrast = document.getElementById('contrast');
+const saturation = document.getElementById('saturation');
+const grayscale = document.getElementById('grayscale');
+const rotate = document.getElementById('rotate');
+const loader = document.getElementById('loader');
+const removeBtn = document.getElementById('remove-bg-btn');
+const enhanceBtn = document.getElementById('enhance-btn');
+const downloadBtn = document.getElementById('download-btn');
+
+let imageDataURL = '';
+
+// رفع الصورة
+upload.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if(file){
+        const reader = new FileReader();
+        reader.onload = event => {
+            editedImg.src = event.target.result;
+            editedImg.style.display = "block";
+            controls.style.display = "block";
+            imageDataURL = event.target.result;
+            downloadBtn.style.display = "none";
+        }
+        reader.readAsDataURL(file);
+    }
+});
+
+// تطبيق الفلاتر مباشرة
+function applyFilters(){
+    const b = brightness.value;
+    const c = contrast.value;
+    const s = saturation.value;
+    const g = grayscale.checked ? 100 : 0;
+    const r = rotate.value;
+    editedImg.style.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%) grayscale(${g}%)`;
+    editedImg.style.transform = `rotate(${r}deg)`;
+}
+[brightness, contrast, saturation, grayscale, rotate].forEach(el => el.addEventListener('input', applyFilters));
+
+// تحويل DataURL إلى Blob
+function dataURLtoBlob(dataurl){
+    const arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1];
+    const bstr = atob(arr[1]); let n=bstr.length; const u8arr=new Uint8Array(n);
+    while(n--){ u8arr[n]=bstr.charCodeAt(n); }
+    return new Blob([u8arr], {type:mime});
+}
+
+// إزالة الخلفية بسرعة
+removeBtn.addEventListener('click', async ()=>{
+    if(!imageDataURL){ alert('يرجى رفع صورة أولاً!'); return; }
+    loader.style.display = "block";
+    const formData = new FormData();
+    formData.append('image_file', dataURLtoBlob(imageDataURL));
+    formData.append('size','auto');
+    try{
+        const res = await fetch('https://api.remove.bg/v1.0/removebg',{
+            method:'POST',
+            headers:{ 'X-Api-Key':'YOUR_API_KEY_HERE' },
+            body:formData
+        });
+        if(res.ok){
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            editedImg.src = url;
+            downloadBtn.href = url;
+            downloadBtn.style.display = "inline-block";
+        } else { alert('خطأ في إزالة الخلفية'); }
+    }catch(err){ alert('خطأ في الاتصال بالAPI'); }
+    loader.style.display = "none";
+});
+
+// تحسين الصورة بسرعة AI
+enhanceBtn.addEventListener('click', async ()=>{
+    if(!imageDataURL){ alert('يرجى رفع صورة أولاً!'); return; }
+    loader.style.display = "block";
+    const formData = new FormData();
+    formData.append('image', dataURLtoBlob(imageDataURL));
+    try{
+        const res = await fetch('https://api.deepai.org/api/torch-srgan',{
+            method:'POST',
+            headers:{ 'Api-Key':'YOUR_API_KEY_HERE' },
+            body:formData
+        });
+        const result = await res.json();
+        if(result.output_url){
+            editedImg.src = result.output_url;
+            downloadBtn.href = result.output_url;
+            downloadBtn.style.display = "inline-block";
+        }else{ alert('خطأ في تحسين الصورة'); }
+    }catch(err){ alert('خطأ في الاتصال بالAPI'); }
+    loader.style.display = "none";
+});
+
+// تنزيل الصورة بعد التعديلات اليدوية
+downloadBtn.addEventListener('click', ()=>{
+    const canvas=document.createElement('canvas'); const ctx=canvas.getContext('2d'); const img=new Image();
+    img.src=editedImg.src; img.crossOrigin="anonymous";
+    img.onload=function(){
+        canvas.width=img.width; canvas.height=img.height;
+        ctx.filter=`brightness(${brightness.value}%) contrast(${contrast.value}%) saturate(${saturation.value}%) grayscale(${grayscale.checked?100:0}%)`;
+        ctx.save();
+        ctx.translate(canvas.width/2, canvas.height/2);
+        ctx.rotate(rotate.value*Math.PI/180);
+        ctx.drawImage(img,-img.width/2,-img.height/2);
+        ctx.restore();
+        const link=document.createElement('a'); link.href=canvas.toDataURL('image/png'); link.download='edited-image.png'; link.click();
+    }
+});
+</script>
+
+</body>
+</html>
